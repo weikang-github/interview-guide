@@ -63,6 +63,21 @@ public class ResumeEntity {
     // 分析错误信息（失败时记录）
     @Column(length = 500)
     private String analyzeError;
+
+    // 优化后的Markdown格式简历内容
+    @Column(columnDefinition = "TEXT")
+    private String optimizedResumeMd;
+
+    // 优化说明
+    @Column(columnDefinition = "TEXT")
+    private String optimizationNotes;
+
+    // 优化类型（FULL_AUTO, PARTIAL, POLISH）
+    @Column(length = 20)
+    private String optimizationType;
+
+    // 最后优化时间
+    private LocalDateTime lastOptimizedAt;
     
     @PrePersist
     protected void onCreate() {
@@ -179,5 +194,37 @@ public class ResumeEntity {
 
     public void setAnalyzeError(String analyzeError) {
         this.analyzeError = analyzeError;
+    }
+
+    public String getOptimizedResumeMd() {
+        return optimizedResumeMd;
+    }
+
+    public void setOptimizedResumeMd(String optimizedResumeMd) {
+        this.optimizedResumeMd = optimizedResumeMd;
+    }
+
+    public String getOptimizationNotes() {
+        return optimizationNotes;
+    }
+
+    public void setOptimizationNotes(String optimizationNotes) {
+        this.optimizationNotes = optimizationNotes;
+    }
+
+    public String getOptimizationType() {
+        return optimizationType;
+    }
+
+    public void setOptimizationType(String optimizationType) {
+        this.optimizationType = optimizationType;
+    }
+
+    public LocalDateTime getLastOptimizedAt() {
+        return lastOptimizedAt;
+    }
+
+    public void setLastOptimizedAt(LocalDateTime lastOptimizedAt) {
+        this.lastOptimizedAt = lastOptimizedAt;
     }
 }

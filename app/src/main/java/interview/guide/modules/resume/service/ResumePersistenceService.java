@@ -18,6 +18,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -178,6 +179,32 @@ public class ResumePersistenceService {
      */
     public Optional<ResumeEntity> findById(Long id) {
         return resumeRepository.findById(id);
+    }
+
+    /**
+     * 保存简历优化结果
+     *
+     * @param resumeId 简历ID
+     * @param optimizedResumeMd 优化后的Markdown内容
+     * @param optimizationNotes 优化说明
+     * @param optimizationType 优化类型
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void saveOptimizationResult(Long resumeId, String optimizedResumeMd,
+                                        String optimizationNotes, String optimizationType) {
+        Optional<ResumeEntity> resumeOpt = resumeRepository.findById(resumeId);
+        if (resumeOpt.isEmpty()) {
+            throw new BusinessException(ErrorCode.RESUME_NOT_FOUND);
+        }
+
+        ResumeEntity resume = resumeOpt.get();
+        resume.setOptimizedResumeMd(optimizedResumeMd);
+        resume.setOptimizationNotes(optimizationNotes);
+        resume.setOptimizationType(optimizationType);
+        resume.setLastOptimizedAt(LocalDateTime.now());
+
+        resumeRepository.save(resume);
+        log.info("简历优化结果已保存: resumeId={}, optimizationType={}", resumeId, optimizationType);
     }
     
     /**
