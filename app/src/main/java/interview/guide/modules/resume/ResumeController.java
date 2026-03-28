@@ -2,11 +2,9 @@ package interview.guide.modules.resume;
 
 import interview.guide.common.annotation.RateLimit;
 import interview.guide.common.result.Result;
-import interview.guide.modules.resume.model.ResumeDetailDTO;
-import interview.guide.modules.resume.model.ResumeListItemDTO;
-import interview.guide.modules.resume.service.ResumeDeleteService;
-import interview.guide.modules.resume.service.ResumeHistoryService;
-import interview.guide.modules.resume.service.ResumeUploadService;
+import interview.guide.infrastructure.export.PdfExportService;
+import interview.guide.modules.resume.model.*;
+import interview.guide.modules.resume.service.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -32,6 +30,9 @@ public class ResumeController {
     private final ResumeUploadService uploadService;
     private final ResumeDeleteService deleteService;
     private final ResumeHistoryService historyService;
+    private final ResumeMarkdownConverterService markdownConverterService;
+    private final ResumeOptimizationService optimizationService;
+    private final PdfExportService exportService;
 
     /**
      * 上传简历并获取分析结果
@@ -124,4 +125,153 @@ public class ResumeController {
         ));
     }
 
+    /**
+     * 将简历转换为Markdown格式
+     * 
+     * @param request 转换请求，包含简历ID或简历文本
+     * @return 转换后的Markdown格式简历
+     */
+    @PostMapping("/api/resumes/convert/markdown")
+    @RateLimit(dimensions = {RateLimit.Dimension.GLOBAL, RateLimit.Dimension.IP}, count = 10)
+    public Result<String> convertToMarkdown(@RequestBody ResumeConvertRequest request) {
+        log.info("收到简历转Markdown请求");
+        
+        String resumeText;
+        if (request.getResumeId() != null) {
+            // 如果提供了简历ID，从历史记录中获取简历内容
+            ResumeDetailDTO detail = historyService.getResumeDetail(request.getResumeId());
+            resumeText = detail.getResumeText();
+        } else {
+            resumeText = request.getResumeText();
+        }
+        
+        String markdownContent = markdownConverterService.convertToMarkdown(resumeText);
+        return Result.success(markdownContent);
+    }
+
+    /**
+     * 自动优化简历
+     * 根据AI分析的建议自动优化简历内容
+     * 
+     * @param request 优化请求，包含简历内容和分析建议
+     * @return 优化后的简历内容和优化摘要
+     */
+    @PostMapping("/api/resumes/optimize/auto")
+    @RateLimit(dimensions = {RateLimit.Dimension.GLOBAL, RateLimit.Dimension.IP}, count = 5)
+    public Result<ResumeOptimizeResponse> autoOptimizeResume(@RequestBody ResumeOptimizeRequest request) {
+        log.info("收到简历自动优化请求");
+        
+        String resumeText;
+        if (request.getResumeId() != null) {
+            ResumeDetailDTO detail = historyService.getResumeDetail(request.getResumeId());
+            resumeText = detail.getResumeText();
+        } else {
+            resumeText = request.getResumeText();
+        }
+        
+        ResumeOptimizationService.OptimizationResult result = optimizationService.autoOptimizeResume(
+            resumeText, 
+            request.getAnalysisSuggestions()
+        );
+        
+        return Result.success(new ResumeOptimizeResponse(
+            result.optimizedContent(),
+            result.optimizationSummary(),
+            result.improvementScore()
+        ));
+    }
+
+    /**
+     * 润色简历内容
+     * 根据用户选择的内容进行针对性润色
+     * 
+     * @param request 润色请求，包含简历内容、选中内容和润色指令
+     * @return 润色后的简历内容
+     */
+    @PostMapping("/api/resumes/optimize/polish")
+    @RateLimit(dimensions = {RateLimit.Dimension.GLOBAL, RateLimit.Dimension.IP}, count = 10)
+    public Result<ResumeOptimizeResponse> polishResumeContent(@RequestBody ResumeOptimizeRequest request) {
+        log.info("收到简历润色请求");
+        
+        String resumeText;
+        if (request.getResumeId() != null) {
+            ResumeDetailDTO detail = historyService.getResumeDetail(request.getResumeId());
+            resumeText = detail.getResumeText();
+        } else {
+            resumeText = request.getResumeText();
+        }
+        
+        ResumeOptimizationService.OptimizationResult result = optimizationService.polishResumeContent(
+            resumeText,
+            request.getSelectedContent(),
+            request.getPolishInstructions()
+        );
+        
+        return Result.success(new ResumeOptimizeResponse(
+            result.optimizedContent(),
+            result.optimizationSummary(),
+            result.improvementScore()
+        ));
+    }
+
+    /**
+     * 导出简历为多种格式
+     * 
+     * @param request 导出请求，包含简历内容、导出格式和文件名
+     * @return 导出的文件字节数组
+     */
+    @PostMapping("/api/resumes/export")
+    @RateLimit(dimensions = {RateLimit.Dimension.GLOBAL, RateLimit.Dimension.IP}, count = 10)
+    public ResponseEntity<byte[]> exportResume(@RequestBody ResumeExportRequest request) {
+        log.info("收到简历导出请求，格式: {}", request.getFormat());
+        
+        try {
+            String resumeContent;
+            if (request.getResumeId() != null) {
+                ResumeDetailDTO detail = historyService.getResumeDetail(request.getResumeId());
+                resumeContent = detail.getResumeText();
+            } else {
+                resumeContent = request.getResumeContent();
+            }
+            
+            String filename = request.getFilename() != null ? request.getFilename() : "resume";
+            byte[] fileBytes;
+            String contentType;
+            String fileExtension;
+            
+            switch (request.getFormat().toLowerCase()) {
+                case "pdf":
+                    fileBytes = exportService.exportResumeToPdf(resumeContent, filename);
+                    contentType = MediaType.APPLICATION_PDF_VALUE;
+                    fileExtension = ".pdf";
+                    break;
+                case "md":
+                case "markdown":
+                    fileBytes = exportService.exportResumeToMarkdown(resumeContent);
+                    contentType = "text/markdown";
+                    fileExtension = ".md";
+                    break;
+                case "doc":
+                case "docx":
+                    fileBytes = exportService.exportResumeToDoc(resumeContent, filename);
+                    contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+                    fileExtension = ".docx";
+                    break;
+                default:
+                    throw new IllegalArgumentException("不支持的导出格式: " + request.getFormat());
+            }
+            
+            String encodedFilename = URLEncoder.encode(filename + fileExtension, StandardCharsets.UTF_8);
+            
+            return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encodedFilename)
+                .header(HttpHeaders.CONTENT_TYPE, contentType)
+                .body(fileBytes);
+                
+        } catch (Exception e) {
+            log.error("导出简历失败: {}", e.getMessage(), e);
+            return ResponseEntity.internalServerError().build();
+        }
+    }
 }
+

@@ -19,6 +19,9 @@ import interview.guide.modules.interview.model.InterviewAnswerEntity;
 import interview.guide.modules.interview.model.InterviewSessionEntity;
 import interview.guide.modules.interview.model.ResumeAnalysisResponse;
 import interview.guide.modules.resume.model.ResumeEntity;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.apache.poi.xwpf.usermodel.XWPFParagraph;
+import org.apache.poi.xwpf.usermodel.XWPFRun;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -309,5 +312,146 @@ public class PdfExportService {
             case COMPLETED -> "已完成";
             case EVALUATED -> "已评估";
         };
+    }
+
+    /**
+     * 导出简历为PDF格式
+     * 
+     * @param resumeContent 简历内容
+     * @param filename 文件名
+     * @return PDF文件字节数组
+     */
+    public byte[] exportResumeToPdf(String resumeContent, String filename) {
+        log.info("开始导出简历为PDF格式: {}", filename);
+        
+        try {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            PdfWriter writer = new PdfWriter(baos);
+            PdfDocument pdfDoc = new PdfDocument(writer);
+            Document document = new Document(pdfDoc);
+            
+            // 使用支持中文的字体
+            PdfFont font = createChineseFont();
+            document.setFont(font);
+            
+            // 添加简历标题
+            Paragraph title = new Paragraph(filename.replace(".pdf", ""))
+                .setFontSize(20)
+                .setBold()
+                .setTextAlignment(TextAlignment.CENTER);
+            document.add(title);
+            
+            document.add(new Paragraph("\n"));
+            
+            // 处理简历内容，按段落分割
+            String[] paragraphs = resumeContent.split("\\n\\n");
+            for (String paragraph : paragraphs) {
+                String trimmed = paragraph.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                
+                // 处理Markdown格式的标题
+                if (trimmed.startsWith("## ")) {
+                    Paragraph sectionTitle = new Paragraph(trimmed.substring(3))
+                        .setFontSize(14)
+                        .setBold()
+                        .setFontColor(SECTION_COLOR)
+                        .setMarginTop(10);
+                    document.add(sectionTitle);
+                } else if (trimmed.startsWith("# ")) {
+                    Paragraph mainTitle = new Paragraph(trimmed.substring(2))
+                        .setFontSize(16)
+                        .setBold()
+                        .setFontColor(HEADER_COLOR)
+                        .setMarginTop(15);
+                    document.add(mainTitle);
+                } else if (trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ")) {
+                    // 处理列表项
+                    String content = trimmed.startsWith("• ") ? trimmed : trimmed.substring(2);
+                    document.add(new Paragraph("• " + sanitizeText(content)));
+                } else {
+                    // 普通段落
+                    document.add(new Paragraph(sanitizeText(trimmed)));
+                }
+            }
+            
+            document.close();
+            log.info("简历导出为PDF完成");
+            return baos.toByteArray();
+            
+        } catch (Exception e) {
+            log.error("导出简历PDF失败: {}", e.getMessage(), e);
+            throw new BusinessException(ErrorCode.EXPORT_PDF_FAILED, "导出简历PDF失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 导出简历为Markdown格式
+     * 
+     * @param resumeContent 简历内容
+     * @return Markdown文件字节数组
+     */
+    public byte[] exportResumeToMarkdown(String resumeContent) {
+        log.info("开始导出简历为Markdown格式");
+        
+        try {
+            // 直接返回Markdown内容的字节数组
+            return resumeContent.getBytes(StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            log.error("导出简历Markdown失败: {}", e.getMessage(), e);
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "导出简历Markdown失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 导出简历为DOC格式（Word文档）
+     * 
+     * @param resumeContent 简历内容
+     * @param filename 文件名
+     * @return DOC文件字节数组
+     */
+    public byte[] exportResumeToDoc(String resumeContent, String filename) {
+        log.info("开始导出简历为DOC格式: {}", filename);
+        
+        try (XWPFDocument document = new XWPFDocument()) {
+            // 处理简历内容
+            String[] paragraphs = resumeContent.split("\\n\\n");
+            
+            for (String paragraph : paragraphs) {
+                String trimmed = paragraph.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                
+                XWPFParagraph docParagraph = document.createParagraph();
+                XWPFRun run = docParagraph.createRun();
+                
+                // 处理Markdown格式
+                if (trimmed.startsWith("## ")) {
+                    run.setBold(true);
+                    run.setFontSize(14);
+                    run.setText(trimmed.substring(3));
+                } else if (trimmed.startsWith("# ")) {
+                    run.setBold(true);
+                    run.setFontSize(16);
+                    run.setText(trimmed.substring(2));
+                } else if (trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ")) {
+                    String content = trimmed.startsWith("• ") ? trimmed : trimmed.substring(2);
+                    run.setText("• " + content);
+                } else {
+                    run.setText(trimmed);
+                }
+            }
+            
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            document.write(baos);
+            log.info("简历导出为DOC完成");
+            return baos.toByteArray();
+            
+        } catch (Exception e) {
+            log.error("导出简历DOC失败: {}", e.getMessage(), e);
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "导出简历DOC失败：" + e.getMessage());
+        }
     }
 }
