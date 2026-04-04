@@ -204,4 +204,27 @@ public class ResumePersistenceService {
         resumeRepository.delete(resume);
         log.info("简历已删除: id={}, filename={}", id, resume.getOriginalFilename());
     }
+
+    /**
+     * 更新简历文本内容
+     *
+     * @param id 简历ID
+     * @param resumeText 新的简历文本内容
+     * @return 更新后的简历实体
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public ResumeEntity updateResumeText(Long id, String resumeText) {
+        Optional<ResumeEntity> resumeOpt = resumeRepository.findById(id);
+        if (resumeOpt.isEmpty()) {
+            throw new BusinessException(ErrorCode.RESUME_NOT_FOUND, "简历不存在");
+        }
+        
+        ResumeEntity resume = resumeOpt.get();
+        resume.setResumeText(resumeText);
+        
+        ResumeEntity updated = resumeRepository.save(resume);
+        log.info("简历文本已更新: id={}, 文本长度={}", id, resumeText.length());
+        
+        return updated;
+    }
 }

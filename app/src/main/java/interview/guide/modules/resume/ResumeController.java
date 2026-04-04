@@ -4,9 +4,13 @@ import interview.guide.common.annotation.RateLimit;
 import interview.guide.common.result.Result;
 import interview.guide.modules.resume.model.ResumeDetailDTO;
 import interview.guide.modules.resume.model.ResumeListItemDTO;
+import interview.guide.modules.resume.model.ResumeOptimizeRequest;
+import interview.guide.modules.resume.model.ResumeRefineRequest;
 import interview.guide.modules.resume.service.ResumeDeleteService;
 import interview.guide.modules.resume.service.ResumeHistoryService;
 import interview.guide.modules.resume.service.ResumeUploadService;
+import interview.guide.modules.resume.service.ResumeOptimizationService;
+import interview.guide.modules.resume.service.ResumeExportService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -32,6 +36,9 @@ public class ResumeController {
     private final ResumeUploadService uploadService;
     private final ResumeDeleteService deleteService;
     private final ResumeHistoryService historyService;
+    private final ResumeOptimizationService optimizationService;
+    private final ResumeExportService exportService;
+    private final interview.guide.modules.resume.service.ResumePersistenceService persistenceService;
 
     /**
      * 上传简历并获取分析结果
@@ -122,6 +129,94 @@ public class ResumeController {
             "status", "UP",
             "service", "AI Interview Platform - Resume Service"
         ));
+    }
+
+    /**
+     * 将简历转换为MD格式
+     *
+     * @param resumeText 简历文本内容
+     * @return MD格式的简历内容
+     */
+    @PostMapping("/api/resumes/convert")
+    public Result<String> convertToMarkdown(@RequestBody String resumeText) {
+        String markdownContent = optimizationService.convertToMarkdown(resumeText);
+        return Result.success(markdownContent);
+    }
+
+    /**
+     * 自动优化简历
+     *
+     * @param request 优化请求，包含简历文本和分析结果
+     * @return 优化后的简历内容
+     */
+    @PostMapping("/api/resumes/optimize")
+    public Result<String> autoOptimize(@RequestBody ResumeOptimizeRequest request) {
+        String optimizedContent = optimizationService.autoOptimize(request.getResumeText(), request.getAnalysisResult());
+        return Result.success(optimizedContent);
+    }
+
+    /**
+     * 润色简历
+     *
+     * @param request 润色请求，包含简历文本、要润色的部分和润色建议
+     * @return 润色后的简历内容
+     */
+    @PostMapping("/api/resumes/refine")
+    public Result<String> refineResume(@RequestBody ResumeRefineRequest request) {
+        String refinedContent = optimizationService.refineResume(request.getResumeText(), request.getSections(), request.getSuggestions());
+        return Result.success(refinedContent);
+    }
+
+    /**
+     * 导出简历
+     *
+     * @param format 导出格式 (pdf, md, doc)
+     * @param resumeContent 简历内容
+     * @return 导出的文件
+     */
+    @PostMapping("/api/resumes/export/{format}")
+    public ResponseEntity<byte[]> exportResume(@PathVariable String format, @RequestBody String resumeContent) {
+        try {
+            byte[] fileBytes = exportService.exportResume(resumeContent, format);
+            String filename = "resume." + format;
+            String encodedFilename = java.net.URLEncoder.encode(filename, java.nio.charset.StandardCharsets.UTF_8);
+
+            MediaType mediaType;
+            switch (format.toLowerCase()) {
+                case "pdf":
+                    mediaType = MediaType.APPLICATION_PDF;
+                    break;
+                case "md":
+                    mediaType = MediaType.TEXT_MARKDOWN;
+                    break;
+                case "doc":
+                    mediaType = MediaType.APPLICATION_OCTET_STREAM;
+                    break;
+                default:
+                    mediaType = MediaType.APPLICATION_OCTET_STREAM;
+            }
+
+            return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encodedFilename)
+                .contentType(mediaType)
+                .body(fileBytes);
+        } catch (Exception e) {
+            log.error("导出简历失败: format={}", format, e);
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    /**
+     * 更新简历内容
+     *
+     * @param id 简历ID
+     * @param resumeText 新的简历文本内容
+     * @return 更新结果
+     */
+    @PutMapping("/api/resumes/{id}/content")
+    public Result<Void> updateResumeContent(@PathVariable Long id, @RequestBody String resumeText) {
+        persistenceService.updateResumeText(id, resumeText);
+        return Result.success(null);
     }
 
 }
