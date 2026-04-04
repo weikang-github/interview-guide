@@ -50,6 +50,9 @@ dependencies {
     // PDF导出 - iText 8
     implementation "com.itextpdf:itext-core:${libs.versions.itext.get()}"
     implementation "com.itextpdf:font-asian:${libs.versions.itext.get()}"
+    
+    // POI - 用于DOC导出
+    implementation "org.apache.poi:poi-ooxml:5.2.5"
 
     // Lombok
     compileOnly libs.lombok
