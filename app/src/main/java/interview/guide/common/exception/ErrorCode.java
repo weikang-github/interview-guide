@@ -44,6 +44,10 @@ public enum ErrorCode {
     
     // ========== 导出模块错误 5xxx ==========
     EXPORT_PDF_FAILED(5001, "PDF导出失败"),
+    UNSUPPORTED_EXPORT_FORMAT(5002, "不支持的导出格式"),
+    OPTIMIZATION_NOT_FOUND(5003, "优化记录不存在"),
+    RESUME_OPTIMIZATION_FAILED(5004, "简历优化失败"),
+    PROMPT_LOAD_FAILED(5005, "加载提示词文件失败"),
     
     // ========== 知识库模块错误 6xxx ==========
     KNOWLEDGE_BASE_NOT_FOUND(6001, "知识库不存在"),
